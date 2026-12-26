@@ -10,6 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
 
     steps:
       - name: Checkout code
@@ -20,7 +21,8 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          # Why: @vscode/vsce 4.x requires Node 22
+          node-version: '22'
 
       - name: Get version from package.json
         id: package-version
@@ -52,6 +54,11 @@ jobs:
         if: steps.check-tag.outputs.exists == 'false'
         run: npm install -g @vscode/vsce
 
+      # Why: publish before tagging so a failed publish does not leave a tag that later runs treat as released
+      - name: Publish to VS Marketplace
+        if: steps.check-tag.outputs.exists == 'false'
+        run: vsce publish --oidc
+
       - name: Create and push tag
         if: steps.check-tag.outputs.exists == 'false'
         run: |
@@ -59,12 +66,6 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git tag ${{ steps.package-version.outputs.tag }}
           git push origin ${{ steps.package-version.outputs.tag }}
-
-      - name: Publish to VS Marketplace
-        if: steps.check-tag.outputs.exists == 'false'
-        env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
-        run: vsce publish -p $VSCE_PAT
 
       - name: Extract changelog for version
         if: steps.check-tag.outputs.exists == 'false'
